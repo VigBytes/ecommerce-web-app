@@ -1,17 +1,23 @@
 import { createContext, useEffect, useState } from "react";
-import { products } from '../assets/assets'
 import { toast } from "react-toastify";
-import {useNavigate} from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+
+import axios from 'axios'
 export const ShopContext = createContext();
 
 const ShopContextProvider = (props) => {
 
-    const currency = '$';
+    const currency = '₹';
     const delivery_fee = 10;
+    const backendUrl = import.meta.env.VITE_BACKEND_URL;
     const [search, setSearch] = useState('');
     const [showSearch, setShowSearch] = useState(false);
     const [cartItems, setCartItems] = useState({});
-    const navigate=useNavigate();
+    const navigate = useNavigate();
+    const [products, setProducts] = useState([])
+    const [token, setToken] = useState('');
+
+
     const addToCart = async (itemId, size) => {
 
         if (!size) {
@@ -31,57 +37,123 @@ const ShopContextProvider = (props) => {
             cartData[itemId][size] = 1;
         }
         setCartItems(cartData);
-    }
-   const getCartCount = () => {
-    let totalCount = 0;
 
-    for (const itemId in cartItems) {
-        for (const size in cartItems[itemId]) {
-
-            if (cartItems[itemId][size] > 0) {
-                totalCount += cartItems[itemId][size];
+        if (token) {
+            try {
+                await axios.post(backendUrl + '/api/cart/add', { itemId, size }, { headers: { token } })
+            } catch (error) {
+                console.log(error);
+                toast.error(error.message);
             }
+        }
+    }
+
+
+    const getCartCount = () => {
+        let totalCount = 0;
+
+        for (const itemId in cartItems) {
+            for (const size in cartItems[itemId]) {
+
+                if (cartItems[itemId][size] > 0) {
+                    totalCount += cartItems[itemId][size];
+                }
+
+            }
+        }
+
+        return totalCount;
+    }
+
+    const getCartAmount = () => {
+        let totalAmount = 0;
+        for (const items in cartItems) {
+            let itemInfo = products.find((product) => product._id === items);
+            for (const item in cartItems[items]) {
+                try {
+                    if (cartItems[items][item] > 0) {
+                        totalAmount += itemInfo.price * cartItems[items][item];
+                    }
+                } catch (error) {
+
+                }
+            }
+        }
+        return totalAmount;
+    }
+
+    const updateQuantity = async (itemId, size, quantity) => {
+        setCartItems((prev) => {
+            const cartData = structuredClone(prev);
+
+            if (quantity <= 0) {
+                delete cartData[itemId][size];
+
+                if (Object.keys(cartData[itemId]).length === 0) {
+                    delete cartData[itemId];
+                }
+            } else {
+                cartData[itemId][size] = quantity;
+            }
+
+            return cartData;
+        });
+
+        if (token) {
+            try {
+                await axios.post(backendUrl + '/api/cart/update', { itemId, size, quantity }, { headers: { token } })
+            } catch (error) {
+                console.log(error);
+                toast.error(error.message);
+            }
+        }
+    }
+
+    const getProductsData = async () => {
+        try {
+            const response = await axios.get(backendUrl + '/api/product/list')
+            if (response.data.success) {
+                setProducts(response.data.products)
+            } else {
+                toast.error(response.data.message)
+            }
+        } catch (error) {
+            console.log(error);
+            toast.error(error.message);
 
         }
     }
 
-    return totalCount;
-}
+    const getUserCart = async () => {
+        try {
+            const response = await axios.post(backendUrl + '/api/cart/get', {}, { headers: { token } })
 
-const getCartAmount=()=>{
-    let totalAmount=0;
-    for(const items in cartItems){
-        let itemInfo=products.find((product)=>product._id===items);
-        for(const item in cartItems[items]){
-           try{
-            if(cartItems[items][item]>0){
-                totalAmount+=itemInfo.price*cartItems[items][item];
+            if (response.data.success) {
+                setCartItems(response.data.cartData)
             }
-           }catch(error){
-
-           }
+        } catch (error) {
+            console.log(error);
+            toast.error(error.message);
         }
     }
-    return totalAmount;
-}
 
-    const updateQuantity = (itemId, size, quantity) => {
-  setCartItems((prev) => {
-    const cartData = structuredClone(prev);
+    useEffect(() => {
+        if (token) {
+            localStorage.setItem('token', token);
+            getUserCart();
+        }
+    }, [token])
 
-    if (quantity <= 0) {
-      delete cartData[itemId][size];
+    useEffect(() => {
+        getProductsData();
+    }, []);
 
-      if (Object.keys(cartData[itemId]).length === 0) {
-        delete cartData[itemId];
-      }
-    } else {
-      cartData[itemId][size] = quantity;
-    }
+    useEffect(() => {
+        if (!token && localStorage.getItem('token')) {
+            setToken(localStorage.getItem('token'))
+        }
+    }, [])
 
-    return cartData;
-  });
-};
     const value = {
         products,
         currency,
@@ -93,7 +165,8 @@ const getCartAmount=()=>{
         cartItems,
         addToCart,
         getCartCount,
-        updateQuantity,getCartAmount,navigate
+        updateQuantity, getCartAmount, navigate, backendUrl,
+        token, setToken
     }
 
     return (
@@ -102,4 +175,4 @@ const getCartAmount=()=>{
         </ShopContext.Provider>
     )
 }
-export default ShopContextProvider;
+export default ShopContextProvider; 
